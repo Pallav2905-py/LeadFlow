@@ -1,0 +1,36 @@
+{
+  "schema_version": "1.0",
+  "dataset_description": "",
+  "is_real_outcome_data": false,
+  "notes": null,
+  "results": [
+    {
+      "experiment_key": "text_only_baseline",
+      "model_version": null,
+      "classification": {
+        "task": null,
+        "labels": null,
+        "macro_f1": null,
+        "precision": null,
+        "recall": null,
+        "confusion_matrix": null,
+        "per_language": {
+          "en": { "macro_f1": null, "precision": null, "recall": null, "support": null },
+          "hi": { "macro_f1": null, "precision": null, "recall": null, "support": null },
+          "mr": { "macro_f1": null, "precision": null, "recall": null, "support": null }
+        }
+      },
+      "asr": {
+        "per_language": {
+          "en": { "wer": null, "cer": null },
+          "hi": { "wer": null, "cer": null },
+          "mr": { "wer": null, "cer": null }
+        }
+      },
+      "calibration": { "ece": null, "brier": null },
+      "uncertainty": { "risk_coverage": [] },
+      "efficiency": { "latency_ms": null, "memory_mb": null, "hardware": null },
+      "outcome_prediction": { "roc_auc": null, "pr_auc": null }
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+Sales rep: Hello, this is Neha from BrightDesk Software. Am I speaking with Mr. Sharma?
+Customer: हाँ, बोलिए। मैंने आपका CRM देखा था, but मुझे price थोड़ा ज़्यादा लगा।
+Sales rep: I understand. For a team of ten, we have a starter plan. Shall I send the details on WhatsApp?
+Customer: ठीक है, भेज दीजिए। अगले हफ़्ते बात करते हैं।

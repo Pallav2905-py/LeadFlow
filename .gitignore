@@ -30,8 +30,9 @@ yarn-debug.log*
 yarn-error.log*
 .pnpm-debug.log*
 
-# env files (can opt-in for committing if needed)
+# env files – real credentials live in .env (never commit it)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -39,3 +40,13 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# uploaded recordings (local storage)
+/storage/*
+!/storage/recordings/
+/storage/recordings/*
+!/storage/recordings/.gitkeep
+
+# RA-CMF research service (Python)
+/ra-cmf/.venv/
+__pycache__/

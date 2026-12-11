@@ -1,0 +1,14 @@
+Sales rep: Hello, good afternoon. This is Neha calling from BrightDesk Software. Am I speaking with Mr. Rajesh Sharma?
+Customer: हाँ, मैं राजेश बोल रहा हूँ। बताइए।
+Sales rep: You had filled our website form about a CRM for your real estate team. Is this a good time to talk for five minutes?
+Customer: हाँ, ठीक है। हमारी company में पंद्रह sales agents हैं, और अभी सब कुछ Excel में चल रहा है। Leads miss हो जाती हैं।
+Sales rep: That is a common problem. What would you like the new system to do first?
+Customer: सबसे ज़रूरी है WhatsApp integration, क्योंकि हमारे customers WhatsApp पर ही reply करते हैं। और follow-up reminders चाहिए, ताकि कोई lead छूटे नहीं।
+Sales rep: We support both. Every lead gets automatic follow-up reminders, and WhatsApp messages are logged against the lead.
+Customer: अच्छा है। लेकिन pricing क्या है? पिछली बार जो quote आया था, वो हमारे budget से ज़्यादा था।
+Sales rep: Our standard plan is eight hundred rupees per user per month. For fifteen users, we can offer a ten percent annual discount.
+Customer: Hmm, फिर भी थोड़ा costly है। और मुझे अपने partner से भी बात करनी पड़ेगी, final decision वो लेते हैं।
+Sales rep: Of course. Would it help if I showed both of you a live demo? Then you can decide together.
+Customer: हाँ, demo ठीक रहेगा। Thursday शाम चार बजे रख लीजिए।
+Sales rep: Perfect. I will send the demo invite and the pricing sheet on WhatsApp today. Thank you, Mr. Sharma.
+Customer: ठीक है, thank you।

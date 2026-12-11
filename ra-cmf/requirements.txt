@@ -1,0 +1,8 @@
+# CPU build of PyTorch (no GPU needed for this prototype)
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch==2.15.0
+numpy==2.5.5
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+pydantic==2.14.4
+# ffmpeg must be installed on the system (audio decoding)

@@ -1,0 +1,453 @@
+// LeadFlow database schema (Prisma 6 + MongoDB Atlas).
+//
+// Rules followed everywhere:
+// - Every business model stores organizationId and every query filters by it.
+// - Enum values cannot contain spaces; display labels live in src/constants/.
+// - Audio is never stored in MongoDB: a Call only keeps a file reference.
+// - Apply changes with `npx prisma db push` (MongoDB has no migrations).
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mongodb"
+  url      = env("MONGODB_URI")
+}
+
+// ─── Enums ────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  SALES_REP
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  INTERESTED
+  QUALIFIED
+  FOLLOW_UP_REQUIRED
+  CONVERTED
+  LOST
+}
+
+enum LeadSource {
+  WEBSITE
+  REFERRAL
+  SOCIAL_MEDIA
+  COLD_CALL
+  EMAIL_CAMPAIGN
+  EVENT
+  IMPORT
+  OTHER
+}
+
+enum Readiness {
+  HIGH
+  MEDIUM
+  LOW
+  INSUFFICIENT_INFORMATION
+}
+
+enum CallDirection {
+  OUTBOUND
+  INBOUND
+}
+
+enum CallLanguage {
+  ENGLISH
+  HINDI
+  MARATHI
+  HINDI_ENGLISH
+  MARATHI_ENGLISH
+  UNKNOWN
+}
+
+enum CallOutcome {
+  CONNECTED_INTERESTED
+  CONNECTED_NOT_INTERESTED
+  CALLBACK_REQUESTED
+  FOLLOW_UP_SCHEDULED
+  NO_ANSWER
+  VOICEMAIL
+  WRONG_NUMBER
+  OTHER
+}
+
+/// Speech-to-text / transcript state of a call
+enum TranscriptStatus {
+  NONE
+  PENDING
+  PROCESSING
+  COMPLETED
+  FAILED
+}
+
+/// Conversation-analysis state of a call (shown as a badge)
+enum CallAnalysisStatus {
+  NOT_ANALYZED
+  ANALYZING
+  COMPLETED
+  FAILED
+  NEEDS_REVIEW
+}
+
+enum TranscriptSource {
+  MANUAL
+  STT_GEMINI
+  STT_SARVAM
+  STT_GROQ
+}
+
+/// State of a single AIAnalysis record
+enum AnalysisRecordStatus {
+  COMPLETED
+  FAILED
+}
+
+enum ScoreSource {
+  GEMINI_HEURISTIC
+  RA_CMF
+}
+
+enum FollowUpType {
+  CALL
+  EMAIL
+  MEETING
+  WHATSAPP
+  OTHER
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+enum FollowUpStatus {
+  PENDING
+  COMPLETED
+}
+
+enum ActivityType {
+  LEAD_CREATED
+  LEAD_UPDATED
+  STATUS_CHANGED
+  CALL_LOGGED
+  RECORDING_UPLOADED
+  TRANSCRIPT_ADDED
+  TRANSCRIPT_EDITED
+  AI_ANALYSIS
+  FOLLOW_UP_CREATED
+  FOLLOW_UP_COMPLETED
+  NOTE_ADDED
+  LEAD_IMPORTED
+}
+
+enum ExperimentKind {
+  BASELINE
+  PROPOSED
+  ABLATION
+  ROBUSTNESS
+}
+
+enum ExperimentStatus {
+  PLANNED
+  RUNNING
+  DONE
+}
+
+// ─── Composite types ──────────────────────────────────────────────────────
+
+/// Reference to an audio file on disk (see src/lib/storage). Never the audio itself.
+type Recording {
+  storageKey      String
+  originalName    String
+  mimeType        String
+  sizeBytes       Int
+  durationSeconds Int?
+  uploadedAt      DateTime
+  uploadedById    String   @db.ObjectId
+}
+
+// ─── Models ───────────────────────────────────────────────────────────────
+
+model Organization {
+  id          String   @id @default(auto()) @map("_id") @db.ObjectId
+  name        String
+  /// Last call number used; incremented atomically to build "CL-1042" style IDs
+  callCounter Int      @default(1000)
+  isSample    Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  users User[]
+}
+
+model User {
+  id             String   @id @default(auto()) @map("_id") @db.ObjectId
+  organizationId String   @db.ObjectId
+  name           String
+  email          String   @unique
+  passwordHash   String
+  role           Role     @default(SALES_REP)
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  organization      Organization @relation(fields: [organizationId], references: [id])
+  assignedLeads     Lead[]       @relation("LeadAssignedTo")
+  createdLeads      Lead[]       @relation("LeadCreatedBy")
+  calls             Call[]       @relation("CallCreatedBy")
+  assignedFollowUps FollowUp[]   @relation("FollowUpAssignedTo")
+  createdFollowUps  FollowUp[]   @relation("FollowUpCreatedBy")
+  activities        Activity[]
+  reviewedAnalyses  AIAnalysis[] @relation("AnalysisReviewedBy")
+
+  @@index([organizationId])
+}
+
+model Lead {
+  id                   String     @id @default(auto()) @map("_id") @db.ObjectId
+  organizationId       String     @db.ObjectId
+  name                 String
+  /// Stored lower-cased so duplicate checks are case-insensitive
+  email                String?
+  phone                String?
+  /// E.164-style form used for duplicate detection, e.g. +919876543210
+  phoneNormalized      String?
+  company              String?
+  source               LeadSource @default(OTHER)
+  productInterest      String?
+  location             String?
+  status               LeadStatus @default(NEW)
+  assignedToId         String?    @db.ObjectId
+  notes                String?
+  lastContactedAt      DateTime?
+  latestReadiness      Readiness?
+  latestReadinessScore Int?
+  latestAnalysisAt     DateTime?
+  createdById          String     @db.ObjectId
+  isSample             Boolean    @default(false)
+  createdAt            DateTime   @default(now())
+  updatedAt            DateTime   @updatedAt
+
+  assignedTo User?        @relation("LeadAssignedTo", fields: [assignedToId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  createdBy  User         @relation("LeadCreatedBy", fields: [createdById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  calls      Call[]
+  analyses   AIAnalysis[]
+  scores     LeadScore[]
+  followUps  FollowUp[]
+  activities Activity[]
+
+  @@index([organizationId, status])
+  @@index([organizationId, assignedToId])
+  @@index([organizationId, createdAt])
+  @@index([organizationId, email])
+  @@index([organizationId, phoneNormalized])
+}
+
+model Call {
+  id                   String             @id @default(auto()) @map("_id") @db.ObjectId
+  organizationId       String             @db.ObjectId
+  leadId               String             @db.ObjectId
+  /// Per-organization sequence number, displayed as CL-{callNumber}
+  callNumber           Int
+  createdById          String             @db.ObjectId
+  callDate             DateTime
+  durationSeconds      Int?
+  direction            CallDirection      @default(OUTBOUND)
+  language             CallLanguage       @default(UNKNOWN)
+  outcome              CallOutcome
+  notes                String?
+  participants         String[]
+  consentObtained      Boolean            @default(false)
+  consentNote          String?
+  consentConfirmedById String?            @db.ObjectId
+  consentConfirmedAt   DateTime?
+  recording            Recording?
+  transcriptStatus     TranscriptStatus   @default(NONE)
+  transcriptError      String?
+  analysisStatus       CallAnalysisStatus @default(NOT_ANALYZED)
+  /// True when the transcript changed after the latest analysis
+  analysisOutdated     Boolean            @default(false)
+  /// Reserved for a future telephony integration (e.g. provider name + call SID)
+  telephonyProvider    String?
+  externalCallId       String?
+  isSample             Boolean            @default(false)
+  createdAt            DateTime           @default(now())
+  updatedAt            DateTime           @updatedAt
+
+  lead       Lead         @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdBy  User         @relation("CallCreatedBy", fields: [createdById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  transcript Transcript?
+  analyses   AIAnalysis[]
+  followUps  FollowUp[]
+
+  @@unique([organizationId, callNumber])
+  @@index([organizationId, callDate])
+  @@index([leadId, callDate])
+}
+
+model Transcript {
+  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  callId         String           @unique @db.ObjectId
+  organizationId String           @db.ObjectId
+  text           String
+  /// Detected or declared language label, e.g. "Hindi-English"
+  language       String?
+  source         TranscriptSource @default(MANUAL)
+  /// 0–1 when the STT provider reports one
+  confidence     Float?
+  isCorrected    Boolean          @default(false)
+  correctedById  String?          @db.ObjectId
+  warnings       String[]
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  call Call @relation(fields: [callId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([organizationId])
+}
+
+model AIAnalysis {
+  id                   String               @id @default(auto()) @map("_id") @db.ObjectId
+  callId               String               @db.ObjectId
+  leadId               String               @db.ObjectId
+  organizationId       String               @db.ObjectId
+  modelName            String
+  promptVersion        String
+  /// SHA-256 of the transcript text that was analysed
+  transcriptHash       String
+  status               AnalysisRecordStatus
+  language             String?
+  customerIntent       String?
+  intentConfidence     String?
+  requirements         Json?
+  objections           Json?
+  engagementIndicators Json?
+  summary              String?
+  keyPoints            String[]
+  leadReadiness        Readiness?
+  readinessScore       Int?
+  readinessExplanation String[]
+  suggestedNextAction  Json?
+  evidence             Json?
+  uncertaintyNotes     String[]
+  requiresHumanReview  Boolean              @default(false)
+  reviewedById         String?              @db.ObjectId
+  reviewedAt           DateTime?
+  errorMessage         String?
+  createdById          String               @db.ObjectId
+  createdAt            DateTime             @default(now())
+
+  call       Call  @relation(fields: [callId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  lead       Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  reviewedBy User? @relation("AnalysisReviewedBy", fields: [reviewedById], references: [id], onDelete: SetNull, onUpdate: NoAction)
+
+  @@index([organizationId, createdAt])
+  @@index([callId, createdAt])
+  @@index([leadId, createdAt])
+}
+
+/// Readiness scores kept per source so Gemini heuristics and future RA-CMF
+/// predictions are never mixed.
+model LeadScore {
+  id             String      @id @default(auto()) @map("_id") @db.ObjectId
+  leadId         String      @db.ObjectId
+  organizationId String      @db.ObjectId
+  source         ScoreSource
+  readiness      Readiness
+  score          Int?
+  explanation    Json?
+  modelVersion   String?
+  analysisId     String?     @db.ObjectId
+  createdAt      DateTime    @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([organizationId, createdAt])
+  @@index([leadId, createdAt])
+}
+
+model FollowUp {
+  id             String         @id @default(auto()) @map("_id") @db.ObjectId
+  organizationId String         @db.ObjectId
+  leadId         String         @db.ObjectId
+  callId         String?        @db.ObjectId
+  assignedToId   String         @db.ObjectId
+  createdById    String         @db.ObjectId
+  dueAt          DateTime
+  type           FollowUpType   @default(CALL)
+  priority       Priority       @default(MEDIUM)
+  notes          String?
+  status         FollowUpStatus @default(PENDING)
+  completedAt    DateTime?
+  completionNote String?
+  isSample       Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  lead       Lead  @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  call       Call? @relation(fields: [callId], references: [id], onDelete: SetNull, onUpdate: NoAction)
+  assignedTo User  @relation("FollowUpAssignedTo", fields: [assignedToId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  createdBy  User  @relation("FollowUpCreatedBy", fields: [createdById], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([organizationId, status, dueAt])
+  @@index([leadId, dueAt])
+  @@index([assignedToId, status, dueAt])
+}
+
+model Activity {
+  id             String       @id @default(auto()) @map("_id") @db.ObjectId
+  organizationId String       @db.ObjectId
+  leadId         String       @db.ObjectId
+  userId         String       @db.ObjectId
+  type           ActivityType
+  description    String
+  metadata       Json?
+  createdAt      DateTime     @default(now())
+
+  lead Lead @relation(fields: [leadId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  user User @relation(fields: [userId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([leadId, createdAt])
+  @@index([organizationId, createdAt])
+}
+
+model ResearchExperiment {
+  id             String           @id @default(auto()) @map("_id") @db.ObjectId
+  organizationId String           @db.ObjectId
+  /// Stable key, e.g. "text_only_baseline"; used to match uploaded results
+  key            String
+  name           String
+  kind           ExperimentKind
+  description    String
+  status         ExperimentStatus @default(PLANNED)
+  sortOrder      Int              @default(0)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+
+  results ResearchResult[]
+
+  @@unique([organizationId, key])
+}
+
+model ResearchResult {
+  id                 String   @id @default(auto()) @map("_id") @db.ObjectId
+  organizationId     String   @db.ObjectId
+  experimentId       String   @db.ObjectId
+  datasetDescription String
+  /// Only true results may show ROC-AUC / PR-AUC (real outcome-labelled data)
+  isRealOutcomeData  Boolean  @default(false)
+  /// Validated metrics object (see docs/research-results-template.json)
+  metrics            Json
+  notes              String?
+  uploadedById       String   @db.ObjectId
+  createdAt          DateTime @default(now())
+
+  experiment ResearchExperiment @relation(fields: [experimentId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([organizationId, createdAt])
+}
